@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Geoespacial — Aeropuertos y Rutas Aéreas</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">✈</div>
+      <div>
+        <h1>Atlas Interactivo: Aeropuertos y Rutas Aéreas</h1>
+        <p class="subtitle">
+          Exploración geoespacial real · <span id="meta-summary">3 419 aeropuertos comerciales · 19 239 rutas geodésicas WGS84 · 72 796 instalaciones activas OurAirports</span>
+        </p>
+      </div>
+    </div>
+    <div class="topbar-badges">
+      <span class="pill pill-accent">QGIS + Leaflet + Chart.js</span>
+      <span class="pill">OurAirports · OpenFlights · Natural Earth</span>
+    </div>
+  </header>
+
+  <section class="filters-bar" aria-label="Filtros interactivos">
+    <div class="filter-group">
+      <label for="filter-region">Región / Enfoque</label>
+      <select id="filter-region">
+        <option value="WORLD">Todo el Mundo</option>
+        <option value="LATAM">América Latina y Caribe</option>
+        <option value="ANDES">Corredor Andino (&gt;1 500 m)</option>
+        <option value="NA">América del Norte (OurAirports NA)</option>
+        <option value="EU">Europa</option>
+        <option value="AS">Asia</option>
+        <option value="AF">África</option>
+        <option value="OC">Oceanía</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="filter-tier">Nivel de Hub</label>
+      <select id="filter-tier">
+        <option value="ALL">Todos los niveles</option>
+        <option value="Mega-Hub (>=100 dest.)">Mega-Hub (≥100 dest.)</option>
+        <option value="Hub Principal (50-99)">Hub Principal (50–99)</option>
+        <option value="Hub Regional (15-49)">Hub Regional (15–49)</option>
+        <option value="Aeropuerto Comercial (1-14)">Comercial (1–14)</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="filter-alt">Banda de Altitud</label>
+      <select id="filter-alt">
+        <option value="ALL">Todas las altitudes</option>
+        <option value="Nivel del mar (<500 m)">Nivel del mar (&lt;500 m)</option>
+        <option value="Altitud baja (500-1500 m)">Altitud baja (500–1 500 m)</option>
+        <option value="Altitud media-alta (1500-2500 m)">Media-alta (1 500–2 500 m)</option>
+        <option value="Gran altitud andina (>2500 m)">Gran altitud (&gt;2 500 m)</option>
+      </select>
+    </div>
+
+    <div class="filter-group filter-slider">
+      <label for="filter-min-dest">Destinos mínimos: <strong id="min-dest-val">1</strong></label>
+      <input type="range" id="filter-min-dest" min="1" max="150" value="1" step="1">
+    </div>
+
+    <div class="filter-group filter-search">
+      <label for="search-airport">Buscar aeropuerto / ciudad / país</label>
+      <input type="text" id="search-airport" placeholder="Ej: LIM, BOG, El Alto, Spain..." autocomplete="off">
+    </div>
+
+    <div class="filter-actions">
+      <button id="btn-reset" class="btn btn-secondary" type="button">↺ Reiniciar</button>
+    </div>
+  </section>
+
+  <section class="quick-chips" aria-label="Accesos rápidos a hubs destacados">
+    <span class="chips-label">Casos destacados:</span>
+    <button type="button" class="chip" data-iata="AMS">AMS · Ámsterdam</button>
+    <button type="button" class="chip" data-iata="ATL">ATL · Atlanta</button>
+    <button type="button" class="chip" data-iata="DXB">DXB · Dubái</button>
+    <button type="button" class="chip" data-iata="MEX">MEX · CDMX</button>
+    <button type="button" class="chip" data-iata="GRU">GRU · São Paulo</button>
+    <button type="button" class="chip" data-iata="BOG">BOG · Bogotá</button>
+    <button type="button" class="chip" data-iata="PTY">PTY · Panamá</button>
+    <button type="button" class="chip" data-iata="LIM">LIM · Lima</button>
+    <button type="button" class="chip chip-andes" data-iata="LPB">LPB · El Alto (4 071 m)</button>
+    <button type="button" class="chip chip-andes" data-iata="CUZ">CUZ · Cusco (3 310 m)</button>
+  </section>
+
+  <main class="container">
+    <section class="kpi-grid" aria-label="Indicadores clave dinámicos">
+      <article class="kpi-card">
+        <span class="kpi-label">Aeropuertos visibles</span>
+        <strong class="kpi-value" id="kpi-airports">—</strong>
+        <span class="kpi-sub" id="kpi-airports-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Rutas únicas activas</span>
+        <strong class="kpi-value" id="kpi-routes">—</strong>
+        <span class="kpi-sub" id="kpi-routes-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Distancia media / mediana</span>
+        <strong class="kpi-value" id="kpi-distance">—</strong>
+        <span class="kpi-sub" id="kpi-distance-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Hub líder del filtro</span>
+        <strong class="kpi-value kpi-amber" id="kpi-top-hub">—</strong>
+        <span class="kpi-sub" id="kpi-top-hub-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Mayor altitud visible</span>
+        <strong class="kpi-value kpi-teal" id="kpi-highest">—</strong>
+        <span class="kpi-sub" id="kpi-highest-sub">—</span>
+      </article>
+    </section>
+
+    <section class="map-workspace">
+      <div class="map-panel card">
+        <div class="map-toolbar">
+          <div class="toolbar-cluster">
+            <span class="toolbar-label">Mapa base:</span>
+            <button type="button" class="seg-btn active" data-basemap="dark">Oscuro (ESRI)</button>
+            <button type="button" class="seg-btn" data-basemap="sat">Satelital (ESRI)</button>
+            <button type="button" class="seg-btn" data-basemap="osm">OpenStreetMap</button>
+          </div>
+          <div class="toolbar-cluster">
+            <span class="toolbar-label">Color puntos:</span>
+            <button type="button" class="seg-btn active" data-color="tier">Jerarquía</button>
+            <button type="button" class="seg-btn" data-color="alt">Altitud</button>
+          </div>
+          <div class="toolbar-cluster">
+            <label class="toggle-pill"><input type="checkbox" id="toggle-airports" checked> Aeropuertos</label>
+            <label class="toggle-pill"><input type="checkbox" id="toggle-routes" checked> Rutas destacadas</label>
+            <label class="toggle-pill"><input type="checkbox" id="toggle-countries"> Coropleta países</label>
+          </div>
+        </div>
+        <div id="map" role="application" aria-label="Mapa interactivo de aeropuertos y rutas aéreas"></div>
+        <div class="map-legend-bar" id="map-legend"></div>
+      </div>
+
+      <aside class="inspector-panel card" id="inspector">
+        <div class="inspector-empty" id="inspector-empty">
+          <div class="inspector-icon">◎</div>
+          <h2>Inspector de Aeropuerto</h2>
+          <p>
+            Haz clic en cualquier <strong>aeropuerto del mapa</strong>, en una <strong>barra de los gráficos</strong>,
+            en un <strong>caso destacado</strong> o en una <strong>fila de la tabla</strong> para trazar todas sus rutas
+            geodésicas y explorar su perfil completo.
+          </p>
+          <div class="mini-insights" id="global-insights"></div>
+        </div>
+
+        <div class="inspector-detail hidden" id="inspector-detail">
+          <div class="inspector-header">
+            <div>
+              <span class="iata-badge" id="ins-iata">—</span>
+              <span class="tier-badge" id="ins-tier">—</span>
+            </div>
+            <button type="button" class="btn-icon" id="btn-clear-selection" title="Cerrar selección">✕</button>
+          </div>
+          <h2 id="ins-name">—</h2>
+          <p class="ins-location" id="ins-location">—</p>
+
+          <div class="ins-actions">
+            <button type="button" class="btn btn-primary" id="btn-sat-zoom">🛰 Zoom satelital a pista</button>
+            <button type="button" class="btn btn-secondary" id="btn-fit-routes">⌖ Ver todas sus rutas</button>
+          </div>
+
+          <div class="ins-metrics">
+            <div><span>Destinos únicos</span><strong id="ins-dest">—</strong></div>
+            <div><span>Internacionales</span><strong id="ins-intl">—</strong></div>
+            <div><span>Aerolíneas</span><strong id="ins-airlines">—</strong></div>
+            <div><span>Altitud</span><strong id="ins-elev">—</strong></div>
+            <div><span>Dist. promedio</span><strong id="ins-avg">—</strong></div>
+            <div><span>Ruta más larga</span><strong id="ins-max">—</strong></div>
+          </div>
+          <p class="ins-coords" id="ins-coords">—</p>
+
+          <div class="ins-routes-head">
+            <h3>Conexiones del aeropuerto</h3>
+            <span id="ins-routes-count">0</span>
+          </div>
+          <div class="ins-routes-legend">
+            <span><i class="dot dot-short"></i> Corta (&lt;1 500 km)</span>
+            <span><i class="dot dot-mid"></i> Media (1 500–4 000 km)</span>
+            <span><i class="dot dot-long"></i> Larga (&gt;4 000 km)</span>
+          </div>
+          <ul class="ins-routes-list" id="ins-routes-list"></ul>
+        </div>
+      </aside>
+    </section>
+
+    <section class="charts-grid" aria-label="Gráficos analíticos enlazados">
+      <article class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h3>Top 10 Hubs (filtro actual)</h3>
+            <p class="card-sub">Destinos internacionales vs domésticos · clic en barra para enfocar</p>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chart-top-hubs"></canvas></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h3>Altitud vs Conectividad</h3>
+            <p class="card-sub">Relación m s.n.m. frente a destinos únicos · clic en punto para inspeccionar</p>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chart-alt-scatter"></canvas></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h3>Distribución de distancias de rutas</h3>
+            <p class="card-sub">Rutas únicas del subconjunto actual clasificadas por alcance geodésico</p>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chart-distances"></canvas></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h3>Concentración Pareto por nivel de Hub</h3>
+            <p class="card-sub">Porcentaje de aeropuertos frente a porcentaje de conexiones que concentran</p>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chart-concentration"></canvas></div>
+      </article>
+    </section>
+
+    <section class="card table-section" aria-label="Tabla interactiva de aeropuertos">
+      <div class="table-header">
+        <div>
+          <h3>Explorador tabular de aeropuertos (<span id="table-count">0</span> registros)</h3>
+          <p class="card-sub">Haz clic en cualquier encabezado para ordenar o en una fila para enfocar el mapa</p>
+        </div>
+        <button type="button" id="btn-export-csv" class="btn btn-secondary">↓ Exportar CSV filtrado</button>
+      </div>
+      <div class="table-wrap">
+        <table id="airports-table">
+          <thead>
+            <tr>
+              <th data-sort="i">IATA</th>
+              <th data-sort="n">Aeropuerto</th>
+              <th data-sort="c">Ciudad</th>
+              <th data-sort="co">País</th>
+              <th data-sort="el" class="num">Altitud (m)</th>
+              <th data-sort="d" class="num">Destinos</th>
+              <th data-sort="id" class="num">Intl.</th>
+              <th data-sort="al" class="num">Aerolíneas</th>
+              <th data-sort="avg" class="num">Dist. media (km)</th>
+              <th data-sort="t">Nivel</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button type="button" id="page-prev" class="btn btn-secondary">← Anterior</button>
+        <span id="page-info">Página 1 de 1</span>
+        <button type="button" id="page-next" class="btn btn-secondary">Siguiente →</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Proyecto Final SIG (QGIS 4.4.0) · Datos reales: <strong>OurAirports</strong> (CC0), <strong>OpenFlights</strong> (ODbL v1.0, snapshot estructural de rutas) y <strong>Natural Earth 1:110m</strong> ·
+    Mapas base: © Esri World Dark Gray Canvas, © Esri World Imagery, © OpenStreetMap contributors.
+  </footer>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="data/dashboard_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
